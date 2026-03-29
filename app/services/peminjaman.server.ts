@@ -19,12 +19,10 @@ export async function createPeminjaman(data: {
   tanggal_kembali: string;
   jumlah_pinjam: number;
 }) {
-  await kurangiStokBarang(data.id_barang, data.jumlah_pinjam);
-
   return db.query(
     `INSERT INTO peminjaman
      (id_user, id_barang, tanggal_pinjam, tanggal_kembali, jumlah_pinjam, status)
-     VALUES (?, ?, ?, ?, ?, 'dipinjam')`,
+     VALUES (?, ?, ?, ?, ?, 'menunggu')`,
     [
       data.id_user,
       data.id_barang,
@@ -102,7 +100,7 @@ export async function getPeminjamanById(id_peminjaman: number) {
 
 export async function updateStatusPeminjaman(
   id_peminjaman: number,
-  status: 'dipinjam' | 'dikembalikan',
+  status: 'menunggu' | 'dipinjam' | 'dikembalikan',
 ) {
   return db.query(`UPDATE peminjaman SET status = ? WHERE id_peminjaman = ?`, [
     status,

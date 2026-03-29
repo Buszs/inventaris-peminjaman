@@ -5,7 +5,7 @@ export default [
   route('/login', 'routes/login.tsx'),
   route('logout', 'routes/logout.tsx'),
   route('/dashboard', 'routes/dashboard/layout.tsx', [
-    route('', 'routes/dashboard/index.tsx'),
+    route('', 'routes/dashboard/home.tsx'),
     route('barang', 'routes/dashboard/barang.tsx'),
     route('peminjaman', 'routes/dashboard/peminjaman.tsx'),
     route("admin/peminjaman", "routes/dashboard/admin.peminjaman.tsx"),

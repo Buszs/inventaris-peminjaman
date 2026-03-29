@@ -49,8 +49,12 @@ import {
 } from 'lucide-react';
 
 const statusConfig: Record<string, { label: string; className: string }> = {
+  menunggu: {
+    label: 'Menunggu Persetujuan',
+    className: 'bg-amber-500/15 text-amber-400 border-amber-500/25',
+  },
   dipinjam: {
-    label: 'Sedang Dipinjam',
+    label: 'Disetujui',
     className: 'bg-blue-500/15 text-blue-400 border-blue-500/25',
   },
   dikembalikan: {
@@ -175,7 +179,10 @@ export default function PeminjamanPage() {
                 <SelectTrigger className="bg-slate-700/50 border-slate-600 text-slate-200 focus:border-blue-500">
                   <SelectValue placeholder="-- Pilih barang yang tersedia --" />
                 </SelectTrigger>
-                <SelectContent className="bg-slate-800 border-slate-700" style={{ width: 'var(--radix-select-trigger-width)' }}>
+                <SelectContent
+                  className="bg-slate-800 border-slate-700"
+                  style={{ width: 'var(--radix-select-trigger-width)' }}
+                >
                   {barang.length === 0 ? (
                     <div className="p-3 text-sm text-slate-400 text-center">
                       Tidak ada barang tersedia

@@ -5,8 +5,8 @@ import {
   getPeminjamanById,
   updateStatusPeminjaman,
   kurangiStokBarang,
-  tambahStokBarang,
 } from '~/services/peminjaman.server';
+import { useState } from 'react';
 import { Button } from '~/components/ui/button';
 import { Badge } from '~/components/ui/badge';
 import {
@@ -25,22 +25,39 @@ import {
   TableRow,
 } from '~/components/ui/table';
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '~/components/ui/alert-dialog';
+import {
   ShieldCheck,
-  Check,
-  X,
+  PackageCheck,
   InboxIcon,
   Clock,
-  PackageCheck,
+  CheckCircle2,
+  XCircle,
+  Check,
+  X,
 } from 'lucide-react';
 
 const statusConfig: Record<
   string,
   { label: string; className: string; icon: any }
 > = {
+  menunggu: {
+    label: 'Menunggu',
+    className: 'bg-amber-500/15 text-amber-400 border-amber-500/25',
+    icon: Clock,
+  },
   dipinjam: {
     label: 'Dipinjam',
     className: 'bg-blue-500/15 text-blue-400 border-blue-500/25',
-    icon: Clock,
+    icon: CheckCircle2,
   },
   dikembalikan: {
     label: 'Dikembalikan',
@@ -85,6 +102,7 @@ export async function loader({ request }: any) {
   return { peminjaman };
 }
 
+// ── Action ───────────────────────────────────────────────
 export async function action({ request }: any) {
   const user: any = requireAuth(request);
   if (user.role !== 'admin') throw redirect('/dashboard');
@@ -97,14 +115,26 @@ export async function action({ request }: any) {
   if (!data)
     return Response.json({ error: 'Data tidak ditemukan' }, { status: 404 });
 
-  if (intent === 'kembalikan') {
-    if (data.status !== 'dipinjam')
+  if (intent === 'approve') {
+    if (data.status !== 'menunggu')
       return Response.json(
-        { error: 'Hanya yang sedang dipinjam bisa dikembalikan' },
+        { error: 'Hanya yang menunggu bisa disetujui' },
+        { status: 400 },
+      );
+    if (data.jumlah_pinjam > data.jumlah_tersedia)
+      return Response.json({ error: 'Stok tidak mencukupi' }, { status: 400 });
+
+    await kurangiStokBarang(data.id_barang, data.jumlah_pinjam);
+    await updateStatusPeminjaman(id_peminjaman, 'dipinjam');
+  }
+
+  if (intent === 'reject') {
+    if (data.status !== 'menunggu')
+      return Response.json(
+        { error: 'Hanya yang menunggu bisa ditolak' },
         { status: 400 },
       );
 
-    await tambahStokBarang(data.id_barang, data.jumlah_pinjam);
     await updateStatusPeminjaman(id_peminjaman, 'dikembalikan');
   }
 
@@ -117,6 +147,13 @@ export default function AdminPeminjamanPage() {
   const navigation = useNavigation();
   const isSubmitting = navigation.state === 'submitting';
 
+  // Dialog state — simpan item yang sedang dikonfirmasi
+  const [approveTarget, setApproveTarget] = useState<any>(null);
+  const [rejectTarget, setRejectTarget] = useState<any>(null);
+
+  const menungguCount = peminjaman.filter(
+    (p: any) => p.status === 'menunggu',
+  ).length;
   const dipinjamCount = peminjaman.filter(
     (p: any) => p.status === 'dipinjam',
   ).length;
@@ -139,14 +176,24 @@ export default function AdminPeminjamanPage() {
           </div>
         </div>
 
-        {dipinjamCount > 0 && (
-          <div className="flex items-center gap-2 bg-blue-500/10 border border-blue-500/25 rounded-lg px-3 py-2">
-            <Clock className="w-4 h-4 text-blue-400" />
-            <span className="text-blue-400 text-sm font-medium">
-              {dipinjamCount} barang sedang dipinjam
-            </span>
-          </div>
-        )}
+        <div className="flex items-center gap-2">
+          {menungguCount > 0 && (
+            <div className="flex items-center gap-2 bg-amber-500/10 border border-amber-500/25 rounded-lg px-3 py-2">
+              <Clock className="w-4 h-4 text-amber-400" />
+              <span className="text-amber-400 text-sm font-medium">
+                {menungguCount} menunggu persetujuan
+              </span>
+            </div>
+          )}
+          {dipinjamCount > 0 && (
+            <div className="flex items-center gap-2 bg-blue-500/10 border border-blue-500/25 rounded-lg px-3 py-2">
+              <CheckCircle2 className="w-4 h-4 text-blue-400" />
+              <span className="text-blue-400 text-sm font-medium">
+                {dipinjamCount} sedang dipinjam
+              </span>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Table */}
@@ -205,9 +252,11 @@ export default function AdminPeminjamanPage() {
                   <TableRow
                     key={item.id_peminjaman}
                     className={`border-slate-700/50 transition-colors ${
-                      item.status === 'dipinjam'
-                        ? 'hover:bg-blue-500/5'
-                        : 'hover:bg-slate-700/30'
+                      item.status === 'menunggu'
+                        ? 'hover:bg-amber-500/5'
+                        : item.status === 'dipinjam'
+                          ? 'hover:bg-blue-500/5'
+                          : 'hover:bg-slate-700/30'
                     }`}
                   >
                     <TableCell className="text-slate-500 text-sm pl-6">
@@ -232,28 +281,25 @@ export default function AdminPeminjamanPage() {
                       <StatusBadge status={item.status} />
                     </TableCell>
                     <TableCell className="text-right pr-6">
-                      {item.status === 'dipinjam' ? (
-                        <Form method="post">
-                          <input
-                            type="hidden"
-                            name="id_peminjaman"
-                            value={item.id_peminjaman}
-                          />
-                          <input
-                            type="hidden"
-                            name="intent"
-                            value="kembalikan"
-                          />
+                      {item.status === 'menunggu' ? (
+                        <div className="flex items-center justify-end gap-1.5">
                           <Button
-                            type="submit"
                             size="sm"
                             disabled={isSubmitting}
+                            onClick={() => setApproveTarget(item)}
                             className="h-7 px-2.5 text-xs bg-emerald-600 hover:bg-emerald-700 gap-1 shadow-none"
                           >
-                            <PackageCheck className="w-3 h-3" />
-                            Kembalikan
+                            <Check className="w-3 h-3" /> Setujui
                           </Button>
-                        </Form>
+                          <Button
+                            size="sm"
+                            disabled={isSubmitting}
+                            onClick={() => setRejectTarget(item)}
+                            className="h-7 px-2.5 text-xs bg-red-600/80 hover:bg-red-700 gap-1 shadow-none"
+                          >
+                            <X className="w-3 h-3" /> Tolak
+                          </Button>
+                        </div>
                       ) : (
                         <span className="text-slate-600 text-xs">—</span>
                       )}
@@ -265,6 +311,98 @@ export default function AdminPeminjamanPage() {
           </Table>
         </CardContent>
       </Card>
+
+      {/* ── Dialog Setujui ── */}
+      <AlertDialog
+        open={!!approveTarget}
+        onOpenChange={(o) => !o && setApproveTarget(null)}
+      >
+        <AlertDialogContent className="bg-slate-800 border-slate-700">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-slate-100">
+              Setujui Peminjaman?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-slate-400">
+              Peminjaman{' '}
+              <span className="font-semibold text-slate-200">
+                "{approveTarget?.nama_barang}"
+              </span>{' '}
+              oleh{' '}
+              <span className="font-semibold text-slate-200">
+                {approveTarget?.nama}
+              </span>{' '}
+              sebanyak{' '}
+              <span className="font-semibold text-slate-200">
+                {approveTarget?.jumlah_pinjam} unit
+              </span>{' '}
+              akan disetujui dan stok akan dikurangi.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className='bg-slate-800'>
+            <AlertDialogCancel className="border-slate-600 text-slate-300 hover:bg-slate-700 hover:text-blue-400 bg-transparent">
+              Batal
+            </AlertDialogCancel>
+            <Form method="post" onSubmit={() => setApproveTarget(null)}>
+              <input type="hidden" name="intent" value="approve" />
+              <input
+                type="hidden"
+                name="id_peminjaman"
+                value={approveTarget?.id_peminjaman}
+              />
+              <AlertDialogAction
+                type="submit"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white border-0 w-full gap-1 inline-flex items-center justify-center rounded-md text-sm font-medium h-9 px-4"
+              >
+                <Check className="w-3.5 h-3.5" /> Ya, Setujui
+              </AlertDialogAction>
+            </Form>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* ── Dialog Tolak ── */}
+      <AlertDialog
+        open={!!rejectTarget}
+        onOpenChange={(o) => !o && setRejectTarget(null)}
+      >
+        <AlertDialogContent className="bg-slate-800 border-slate-700">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-slate-100">
+              Tolak Peminjaman?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-slate-400">
+              Peminjaman{' '}
+              <span className="font-semibold text-slate-200">
+                "{rejectTarget?.nama_barang}"
+              </span>{' '}
+              oleh{' '}
+              <span className="font-semibold text-slate-200">
+                {rejectTarget?.nama}
+              </span>{' '}
+              akan ditolak.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className='bg-slate-800'>
+            <AlertDialogCancel className="border-slate-600 text-slate-300 hover:bg-slate-700 hover:text-blue-400 bg-transparent">
+              Batal
+            </AlertDialogCancel>
+            <Form method="post" onSubmit={() => setRejectTarget(null)}>
+              <input type="hidden" name="intent" value="reject" />
+              <input
+                type="hidden"
+                name="id_peminjaman"
+                value={rejectTarget?.id_peminjaman}
+              />
+              <AlertDialogAction
+                type="submit"
+                className="bg-red-600 hover:bg-red-700 text-white border-0 w-full gap-1 inline-flex items-center justify-center rounded-md text-sm font-medium h-9 px-4"
+              >
+                <X className="w-3.5 h-3.5" /> Ya, Tolak
+              </AlertDialogAction>
+            </Form>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
